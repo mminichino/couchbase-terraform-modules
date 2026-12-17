@@ -164,6 +164,10 @@ locals {
   data_volume_iops = var.data_volume_iops != null ? var.data_volume_iops : (
     var.data_volume_size >= 1000 ? 16000 : 3000 + floor(var.data_volume_size / 100) * 1370
   )
+
+  use_package_file    = var.software_package_file != null
+  package_source_path = local.use_package_file ? pathexpand(var.software_package_file) : null
+  package_remote_path = "/tmp/couchbase-server-package.deb"
 }
 
 resource "aws_instance" "node_group" {
@@ -190,11 +194,19 @@ resource "aws_instance" "node_group" {
   }
 
   user_data_base64 = base64encode(templatefile("${path.module}/scripts/server.sh", {
-    version           = var.software_version
+    version           = local.use_package_file ? "" : var.software_version
+    use_package_file  = local.use_package_file
     host_prep_version = var.host_prep_version
     admin_user        = var.admin_user
     cbctl_version     = var.cbctl_version
   }))
+
+  lifecycle {
+    precondition {
+      condition     = (var.software_version == null) != (var.software_package_file == null)
+      error_message = "Set exactly one of software_version or software_package_file."
+    }
+  }
 
   connection {
     type        = "ssh"
@@ -212,6 +224,34 @@ resource "aws_instance" "node_group" {
   tags = merge(var.tags, {
     Name = "node${each.value.group_index}${each.value.node_index + 1}-${var.id}"
   })
+}
+
+# Upload and install a local Couchbase Server package (only when software_package_file is set)
+resource "null_resource" "install_package" {
+  for_each = local.use_package_file ? local.node_map : {}
+
+  triggers = {
+    instance_id  = aws_instance.node_group[each.key].id
+    package_file = basename(local.package_source_path)
+  }
+
+  connection {
+    type        = "ssh"
+    user        = "ubuntu"
+    private_key = local.private_key
+    host        = aws_instance.node_group[each.key].public_ip
+  }
+
+  provisioner "file" {
+    source      = local.package_source_path
+    destination = local.package_remote_path
+  }
+
+  provisioner "remote-exec" {
+    inline = [
+      "sudo /usr/local/sbin/install-cbs-package ${local.package_remote_path}",
+    ]
+  }
 }
 
 locals {
@@ -237,7 +277,7 @@ locals {
 resource "null_resource" "bootstrap_cluster" {
   count = local.primary_node_key != null ? 1 : 0
 
-  depends_on = [aws_instance.node_group]
+  depends_on = [aws_instance.node_group, null_resource.install_package]
 
   connection {
     type        = "ssh"

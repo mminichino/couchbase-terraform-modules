@@ -31,24 +31,25 @@ locals {
 }
 
 module "nodes" {
-  source           = "../components/cluster"
-  gcp_network      = module.vpc.vpc_self_link
-  gcp_subnet       = module.vpc.subnet_self_link
-  gcp_vpc_cidr     = module.vpc.vpc_cidr
-  gcp_project_id   = var.gcp_project_id
-  zones            = module.vpc.zones
-  id               = module.id.id
-  cluster_name     = var.cluster_name
-  data_path        = var.data_path
-  password         = var.password
-  password_secret  = var.password_secret
-  private_key      = local.private_key
-  public_key       = module.key_pair.public_key
-  software_version = var.software_version
-  node_groups      = var.node_groups
-  root_volume_size = var.root_volume_size
-  root_volume_type = var.root_volume_type
-  data_volume_size = var.data_volume_size
-  data_volume_type = var.data_volume_type
-  labels           = var.labels
+  source                = "../components/cluster"
+  gcp_network           = module.vpc.vpc_self_link
+  gcp_subnet            = module.vpc.subnet_self_link
+  gcp_vpc_cidr          = module.vpc.vpc_cidr
+  gcp_project_id        = var.gcp_project_id
+  zones                 = module.vpc.zones
+  id                    = module.id.id
+  cluster_name          = var.cluster_name
+  data_path             = var.data_path
+  password              = var.password
+  password_secret       = var.password_secret
+  private_key           = local.private_key
+  public_key            = module.key_pair.public_key
+  software_version      = var.software_version
+  software_package_file = var.software_package_file
+  node_groups           = var.node_groups
+  root_volume_size      = var.root_volume_size
+  root_volume_type      = var.root_volume_type
+  data_volume_size      = var.data_volume_size
+  data_volume_type      = var.data_volume_type
+  labels                = var.labels
 }

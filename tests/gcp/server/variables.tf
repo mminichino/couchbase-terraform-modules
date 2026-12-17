@@ -19,7 +19,14 @@ variable "private_key_file" {
 }
 
 variable "software_version" {
-  type = string
+  type    = string
+  default = null
+}
+
+variable "software_package_file" {
+  description = "Path to a local Couchbase Server .deb package to install instead of a GA release"
+  type        = string
+  default     = null
 }
 
 variable "nodes" {

@@ -37,6 +37,10 @@ locals {
 
   network_tag = "cb-${module.id.id}"
 
+  use_package_file    = var.software_package_file != null
+  package_source_path = local.use_package_file ? pathexpand(var.software_package_file) : null
+  package_remote_path = "/tmp/couchbase-server-package.deb"
+
   all_regions = distinct(concat(var.regions, [var.arbiter_region]))
 
   subnet_cidrs = merge(
@@ -52,6 +56,11 @@ resource "google_compute_network" "vpc" {
   description             = "Couchbase VPC ${module.id.id}"
 
   lifecycle {
+    precondition {
+      condition     = (var.software_version == null) != (var.software_package_file == null)
+      error_message = "Set exactly one of software_version or software_package_file."
+    }
+
     precondition {
       condition     = !contains(var.regions, var.arbiter_region)
       error_message = "arbiter_region must be a different region from the two service regions."
@@ -241,7 +250,8 @@ resource "google_compute_instance" "node" {
     block-project-ssh-keys = "true"
     # cloud-init reads user-data so the provisioner can wait on cloud-init
     user-data = templatefile("${path.module}/../components/cluster/scripts/server.sh", {
-      version           = var.software_version
+      version           = local.use_package_file ? "" : var.software_version
+      use_package_file  = local.use_package_file
       host_prep_version = var.host_prep_version
       admin_user        = "ubuntu"
       cbctl_version     = var.cbctl_version
@@ -275,6 +285,34 @@ resource "google_compute_instance" "node" {
   }
 }
 
+# Upload and install a local Couchbase Server package (only when software_package_file is set)
+resource "null_resource" "install_package" {
+  for_each = local.use_package_file ? local.node_map : {}
+
+  triggers = {
+    instance_id  = google_compute_instance.node[each.key].id
+    package_file = basename(local.package_source_path)
+  }
+
+  connection {
+    type        = "ssh"
+    user        = "ubuntu"
+    private_key = module.key_pair.private_key
+    host        = google_compute_instance.node[each.key].network_interface[0].access_config[0].nat_ip
+  }
+
+  provisioner "file" {
+    source      = local.package_source_path
+    destination = local.package_remote_path
+  }
+
+  provisioner "remote-exec" {
+    inline = [
+      "sudo /usr/local/sbin/install-cbs-package ${local.package_remote_path}",
+    ]
+  }
+}
+
 locals {
   primary_key        = local.service_nodes[0].key
   primary_private_ip = google_compute_instance.node[local.primary_key].network_interface[0].network_ip
@@ -299,7 +337,7 @@ locals {
 }
 
 resource "null_resource" "bootstrap_cluster" {
-  depends_on = [google_compute_instance.node]
+  depends_on = [google_compute_instance.node, null_resource.install_package]
 
   triggers = {
     nodes = jsonencode([

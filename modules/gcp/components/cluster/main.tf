@@ -46,6 +46,10 @@ locals {
   node_map = { for node in local.nodes : node.key => node }
 
   network_tag = "cb-${var.id}"
+
+  use_package_file    = var.software_package_file != null
+  package_source_path = local.use_package_file ? pathexpand(var.software_package_file) : null
+  package_remote_path = "/tmp/couchbase-server-package.deb"
 }
 
 resource "google_compute_firewall" "couchbase" {
@@ -129,11 +133,19 @@ resource "google_compute_instance" "node_group" {
     block-project-ssh-keys = "true"
     # cloud-init reads user-data so the provisioner can wait on cloud-init
     user-data = templatefile("${path.module}/scripts/server.sh", {
-      version           = var.software_version
+      version           = local.use_package_file ? "" : var.software_version
+      use_package_file  = local.use_package_file
       host_prep_version = var.host_prep_version
       admin_user        = var.admin_user
       cbctl_version     = var.cbctl_version
     })
+  }
+
+  lifecycle {
+    precondition {
+      condition     = (var.software_version == null) != (var.software_package_file == null)
+      error_message = "Set exactly one of software_version or software_package_file."
+    }
   }
 
   allow_stopping_for_update = true
@@ -163,6 +175,34 @@ resource "google_compute_instance" "node_group" {
   }
 }
 
+# Upload and install a local Couchbase Server package (only when software_package_file is set)
+resource "null_resource" "install_package" {
+  for_each = local.use_package_file ? local.node_map : {}
+
+  triggers = {
+    instance_id  = google_compute_instance.node_group[each.key].id
+    package_file = basename(local.package_source_path)
+  }
+
+  connection {
+    type        = "ssh"
+    user        = "ubuntu"
+    private_key = var.private_key
+    host        = google_compute_instance.node_group[each.key].network_interface[0].access_config[0].nat_ip
+  }
+
+  provisioner "file" {
+    source      = local.package_source_path
+    destination = local.package_remote_path
+  }
+
+  provisioner "remote-exec" {
+    inline = [
+      "sudo /usr/local/sbin/install-cbs-package ${local.package_remote_path}",
+    ]
+  }
+}
+
 locals {
   primary_node_key        = length(local.nodes) > 0 ? local.nodes[0].key : null
   primary_node_private_ip = local.primary_node_key != null ? google_compute_instance.node_group[local.primary_node_key].network_interface[0].network_ip : null
@@ -186,7 +226,7 @@ locals {
 resource "null_resource" "bootstrap_cluster" {
   count = local.primary_node_key != null ? 1 : 0
 
-  depends_on = [google_compute_instance.node_group]
+  depends_on = [google_compute_instance.node_group, null_resource.install_package]
 
   connection {
     type        = "ssh"
