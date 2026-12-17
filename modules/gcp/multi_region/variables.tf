@@ -86,16 +86,28 @@ variable "password_secret" {
 }
 
 variable "software_version" {
-  description = "Couchbase Enterprise version. Arbiter nodes require 7.6 or newer."
+  description = "Couchbase Enterprise GA version. Arbiter nodes require 7.6 or newer. Set exactly one of software_version or software_package_file."
   type        = string
+  default     = null
 
   validation {
-    condition = try(
+    condition = var.software_version == null || try(
       tonumber(split(".", var.software_version)[0]) > 7 ||
       (tonumber(split(".", var.software_version)[0]) == 7 && tonumber(split(".", var.software_version)[1]) >= 6),
       false
     )
     error_message = "software_version must be Couchbase Server 7.6 or newer so the arbiter node can join."
+  }
+}
+
+variable "software_package_file" {
+  description = "Path to a local Couchbase Server .deb package (Ubuntu x86_64, 7.6 or newer) uploaded to each node over SSH and installed instead of a GA release. Relative paths resolve from the root module working directory; ~ is expanded. Set exactly one of software_version or software_package_file."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.software_package_file == null || try(endswith(var.software_package_file, ".deb") && fileexists(pathexpand(var.software_package_file)), false)
+    error_message = "software_package_file must be the path to an existing .deb file."
   }
 }
 

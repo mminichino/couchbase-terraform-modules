@@ -53,7 +53,15 @@ variable "password_secret" {
 }
 
 variable "software_version" {
-  type = string
+  description = "Couchbase Enterprise GA version. Set exactly one of software_version or software_package_file."
+  type        = string
+  default     = null
+}
+
+variable "software_package_file" {
+  description = "Path to a local Couchbase Server .deb package to upload and install instead of a GA release. Set exactly one of software_version or software_package_file."
+  type        = string
+  default     = null
 }
 
 variable "cluster_name" {

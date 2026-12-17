@@ -104,8 +104,20 @@ variable "private_key" {
 }
 
 variable "software_version" {
-  description = "Couchbase Enterprise Software version"
+  description = "Couchbase Enterprise Software GA version installed from the public download site. Set exactly one of software_version or software_package_file."
   type        = string
+  default     = null
+}
+
+variable "software_package_file" {
+  description = "Path to a local Couchbase Server .deb package (Ubuntu x86_64) uploaded to each node over SSH and installed instead of a GA release. Relative paths resolve from the root module working directory; ~ is expanded. Set exactly one of software_version or software_package_file."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.software_package_file == null || try(endswith(var.software_package_file, ".deb") && fileexists(pathexpand(var.software_package_file)), false)
+    error_message = "software_package_file must be the path to an existing .deb file."
+  }
 }
 
 variable "host_prep_version" {
