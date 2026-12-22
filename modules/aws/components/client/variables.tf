@@ -91,6 +91,12 @@ variable "host_prep_version" {
   default = "2.0.0"
 }
 
+variable "iam_instance_profile" {
+  description = "Optional IAM instance profile name attached to every client instance. Null leaves the instance without a profile."
+  type        = string
+  default     = null
+}
+
 variable "tags" {
   description = "Optional tags"
   type        = map(string)

@@ -111,6 +111,7 @@ resource "aws_instance" "node_group" {
   vpc_security_group_ids      = [aws_security_group.client_sg.id]
   subnet_id                   = var.aws_subnet_id_list[each.value.global_index % length(var.aws_subnet_id_list)]
   associate_public_ip_address = true
+  iam_instance_profile        = var.iam_instance_profile
 
   root_block_device {
     volume_size = var.root_volume_size
